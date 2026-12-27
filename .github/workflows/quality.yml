@@ -18,7 +18,7 @@ jobs:
       group: pediacare-${{ github.ref == 'refs/heads/main' && 'main' || 'preview' }}
       cancel-in-progress: false
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -73,7 +73,7 @@ jobs:
     name: Trivy image report
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - run: docker build -t pediacare:phase2 .
