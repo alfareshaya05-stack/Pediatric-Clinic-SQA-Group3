@@ -1,7 +1,7 @@
-FROM php:8.4-apache AS extensions
+FROM php:8.5-apache AS extensions
 RUN docker-php-ext-install pdo_mysql
 
-FROM php:8.4-apache
+FROM php:8.5-apache
 COPY --from=extensions /usr/local/lib/php/extensions/ /usr/local/lib/php/extensions/
 RUN docker-php-ext-enable pdo_mysql \
  && php -r 'exit(extension_loaded("mbstring") && extension_loaded("curl") ? 0 : 1);' \
