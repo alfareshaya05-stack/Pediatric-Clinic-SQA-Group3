@@ -39,7 +39,7 @@ jobs:
           XDEBUG_MODE=coverage phpunit --coverage-clover coverage/clover.xml --log-junit coverage/junit.xml
           test -s coverage/clover.xml
           php -r '$xml = simplexml_load_file("coverage/clover.xml"); exit($xml && $xml->xpath("//file/line[@type=\"stmt\" and @count > 0]") ? 0 : 1);'
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: phpunit-reports
@@ -82,7 +82,7 @@ jobs:
           docker save pediacare:phase2 -o "$RUNNER_TEMP/app.tar"
           docker run --rm -v "$RUNNER_TEMP/app.tar:/app.tar:ro" aquasec/trivy:latest \
             image --input /app.tar --scanners vuln --severity HIGH,CRITICAL --format table > trivy.txt
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: image-report
           path: trivy.txt
