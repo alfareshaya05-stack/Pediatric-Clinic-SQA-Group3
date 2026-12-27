@@ -1,0 +1,9 @@
+services:
+  mysql:
+    volumes:
+      - type: bind
+        source: ${CLINIC_DEMO_SQL:?Generate a private demo directory first}
+        target: /docker-entrypoint-initdb.d/20-demo.sql
+        read_only: true
+        bind:
+          create_host_path: false
