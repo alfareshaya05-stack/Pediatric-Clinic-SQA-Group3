@@ -24,6 +24,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     $errors = appointmentInputErrors($childId, $deptId, $doctorId, $apptDate, $apptTime, $isUrgent, $urgReason);
 
+    if (!$errors) {
+        require_once __DIR__ . '/../includes/booking-window.php';
+        $hours = $db->prepare('SELECT start_time, end_time, slot_duration FROM doctor_schedules
+            WHERE doctor_id=? AND day_of_week=? AND is_active=1');
+        $hours->execute([$doctorId, date('l', strtotime($apptDate))]);
+        if (!withinBookingWindow($hours->fetch(), $apptDate, $apptTime, new DateTimeImmutable())) {
+            $errors[] = 'This time is outside the schedule. Please select an available slot.';
+        }
+    }
+
     // Verify child belongs to parent
     if ($childId) {
         $chkC = $db->prepare("SELECT id,full_name FROM children WHERE id=? AND parent_id=?");
