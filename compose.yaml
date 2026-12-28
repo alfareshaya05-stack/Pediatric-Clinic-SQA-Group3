@@ -17,7 +17,10 @@ services:
     volumes:
       - uploads:/var/www/html/pediatric-clinic/assets/uploads
   mysql:
-    image: mysql:8.4
+    build:
+      context: .
+      dockerfile: docker/mysql.Dockerfile
+    image: clinic-mysql:tested
     environment:
       MYSQL_DATABASE: pediatric_clinic
       MYSQL_USER: clinic
