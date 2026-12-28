@@ -91,7 +91,7 @@ jobs:
           if-no-files-found: error
   integration:
     name: Integration • MySQL
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     needs: build
     timeout-minutes: 15
     env:
