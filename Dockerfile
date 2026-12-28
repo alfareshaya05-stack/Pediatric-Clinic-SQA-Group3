@@ -1,9 +1,14 @@
-FROM php:8.4-apache AS extensions
+FROM php:8.4-apache-trixie AS extensions
 RUN docker-php-ext-install pdo_mysql
 
-FROM php:8.4-apache
+FROM php:8.4-apache-trixie
 COPY --from=extensions /usr/local/lib/php/extensions/ /usr/local/lib/php/extensions/
-RUN docker-php-ext-enable pdo_mysql \
+# Build extensions in the first stage. Ship patched runtime packages, not compilers.
+RUN apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get -y upgrade \
+ && apt-get purge -y --auto-remove $PHPIZE_DEPS linux-libc-dev \
+ && ! command -v gcc \
+ && docker-php-ext-enable pdo_mysql \
  && php -r 'exit(extension_loaded("mbstring") && extension_loaded("curl") ? 0 : 1);' \
  && a2enmod rewrite headers \
  && sed -i 's/^Listen 80$/Listen 8080/' /etc/apache2/ports.conf \
