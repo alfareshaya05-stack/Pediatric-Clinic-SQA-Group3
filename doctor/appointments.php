@@ -10,7 +10,9 @@ $doctor = $db->prepare("SELECT d.*,dept.name as dept_name FROM doctors d JOIN de
 $doctor->execute([$docId]); $doctor=$doctor->fetch();
 
 $filter = $_GET['status'] ?? 'all';
+if(!in_array($filter,['all','pending','confirmed','completed','cancelled','no_show'],true)) $filter='all';
 $dateFilter = $_GET['date'] ?? '';
+if(!is_string($dateFilter) || !preg_match('/^(\d{4})-(\d{2})-(\d{2})$/D',$dateFilter,$m) || !checkdate((int)$m[2],(int)$m[3],(int)$m[1])) $dateFilter='';
 $sql = "SELECT a.*,c.full_name as child_name,c.date_of_birth,c.gender,c.allergies,c.blood_type,p.full_name as parent_name,p.phone as parent_phone,p.email as parent_email FROM appointments a JOIN children c ON a.child_id=c.id JOIN parents p ON a.parent_id=p.id WHERE a.doctor_id=?";
 $params = [$docId];
 if($filter!=='all'){ $sql.=" AND a.status=?"; $params[]=$filter; }
@@ -22,10 +24,11 @@ $q=$db->prepare($sql); $q->execute($params); $appts=$q->fetchAll();
 
 <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:20px;align-items:center;">
   <?php foreach(['all'=>'All','pending'=>'⏳ Pending','confirmed'=>'✅ Confirmed','completed'=>'🏁 Completed'] as $k=>$l): ?>
-    <a href="?status=<?=$k?><?=$dateFilter?'&date='.$dateFilter:''?>" class="btn <?=$filter===$k?'btn-primary':'btn-ghost'?> btn-sm"><?=$l?></a>
+    <a href="?status=<?=$k?><?=$dateFilter?'&date='.e($dateFilter):''?>" class="btn <?=$filter===$k?'btn-primary':'btn-ghost'?> btn-sm"><?=$l?></a>
   <?php endforeach; ?>
-  <input type="date" onchange="window.location='?status=<?=$filter?>&date='+this.value" value="<?=e($dateFilter)?>" class="form-control" style="width:180px;padding:8px 12px;font-size:13px;height:auto;">
-  <?php if($dateFilter): ?><a href="?status=<?=$filter?>" class="btn btn-ghost btn-sm">✕ Clear Date</a><?php endif; ?>
+  <label for="appointment-date" class="form-label" style="margin:0;">Date</label>
+  <input type="date" id="appointment-date" onchange="window.location='?status=<?=e(rawurlencode($filter))?>&date='+this.value" value="<?=e($dateFilter)?>" class="form-control" style="width:180px;padding:8px 12px;font-size:13px;height:auto;">
+  <?php if($dateFilter): ?><a href="?status=<?=e(rawurlencode($filter))?>" class="btn btn-ghost btn-sm">✕ Clear Date</a><?php endif; ?>
 </div>
 
 <?php if(empty($appts)): ?>
@@ -66,7 +69,8 @@ $q=$db->prepare($sql); $q->execute($params); $appts=$q->fetchAll();
             </td>
             <td>
               <div style="display:flex;gap:6px;">
-                <button class="btn btn-ghost btn-sm" onclick="openNoteModal(<?=$a['id']?>,'<?=e($a['child_name'])?>','<?=addslashes($a['doctor_notes']??'')?>')">📝</button>
+                <?php // Notes are stored HTML-encoded. Decode, then encode for script and for the attribute. ?>
+                <button class="btn btn-ghost btn-sm" onclick="openNoteModal(<?=(int)$a['id']?>,<?=e(json_encode($a['child_name']))?>,<?=e(json_encode(htmlspecialchars_decode($a['doctor_notes']??'',ENT_QUOTES)))?>)">📝</button>
                 <?php if(in_array($a['status'],['pending','confirmed'])): ?>
                   <form method="POST" action="save-notes.php" style="display:inline;">
                     <input type="hidden" name="appointment_id" value="<?=$a['id']?>">

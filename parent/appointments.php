@@ -25,6 +25,7 @@ if ($_SERVER['REQUEST_METHOD']==='POST' && isset($_POST['cancel_id'])) {
 $parent = $db->prepare("SELECT * FROM parents WHERE id=?"); $parent->execute([$parentId]); $parent=$parent->fetch();
 
 $filter = $_GET['status'] ?? 'all';
+if (!in_array($filter, ['all','pending','confirmed','completed','cancelled','no_show'], true)) $filter = 'all';
 $sql = "SELECT a.*,d.full_name as doc_name,dept.name as dept_name,c.full_name as child_name,d.specialization FROM appointments a JOIN doctors d ON a.doctor_id=d.id JOIN departments dept ON a.department_id=dept.id JOIN children c ON a.child_id=c.id WHERE a.parent_id=?";
 $params = [$parentId];
 if ($filter !== 'all') { $sql .= " AND a.status=?"; $params[]=$filter; }
@@ -54,7 +55,7 @@ foreach($cRaw as $r){ $cts['all']+=$r['cnt']; $cts[$r['status']]=($cts[$r['statu
     <div class="empty-state" style="padding:60px;">
       <div class="empty-icon">📅</div>
       <h3>No appointments found</h3>
-      <p><?= $filter==='all'?'You have no appointments yet.':'No '.$filter.' appointments.' ?></p>
+      <p><?= $filter==='all'?'You have no appointments yet.':'No '.e($filter).' appointments.' ?></p>
       <a href="book-appointment.php" class="btn btn-primary" style="margin-top:16px;">Book Appointment</a>
     </div>
   </div></div>
