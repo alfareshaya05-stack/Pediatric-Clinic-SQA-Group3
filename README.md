@@ -1,6 +1,6 @@
 # Pediatric Clinic Appointment Management System
 
-Course 603490, Group 3. This training copy derives from the group’s Phase 2 native PHP application and Haya’s PHPUnit, Docker and CI configuration. The group keeps the original authorship and commit chain in its local reference repository. The public candidate starts with a separate history to exclude unverified data. The prior workflows are inherited configuration. Their optional scanner is awaiting replacement under CR-02.
+Course 603490, Group 3. This training copy derives from the group’s Phase 2 native PHP application and Haya’s PHPUnit, Docker and CI configuration. The group keeps the original authorship and commit chain in its local reference repository. The public candidate starts with a separate history to exclude unverified data. Required CI checks cover both images, integration, PHPUnit, dependency review and the Cloud gate. Configure SONAR_PROJECT_KEY and SONAR_ORGANIZATION as repository variables and SONAR_TOKEN only as an Actions secret.
 
 ## Local demo
 

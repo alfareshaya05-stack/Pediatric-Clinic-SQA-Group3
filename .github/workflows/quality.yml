@@ -1,7 +1,7 @@
-name: PediaCare quality
+name: Clinic quality
 on:
   push:
-    branches: [main, phase2-implementation]
+    branches: [main]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -9,81 +9,189 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: clinic-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  verify:
-    name: Build, PHPUnit, lint and optional SonarQube
+  build:
+    name: Docker • build and verify
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    concurrency:
-      group: pediacare-${{ github.ref == 'refs/heads/main' && 'main' || 'preview' }}
-      cancel-in-progress: false
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
           persist-credentials: false
-      - name: Build application
-        run: |
-          docker build -t pediacare:phase2 .
-          docker run --rm pediacare:phase2 sh -ec 'test "$(id -u)" != 0 && test -w assets/uploads && apache2ctl -t && php --ri pdo_mysql'
-      - uses: shivammathur/setup-php@v2
+      - run: |
+          docker build -t clinic:tested .
+          docker run --rm clinic:tested sh -ec 'test "$(id -u)" != 0 && test -w assets/uploads && apache2ctl -t && php --ri pdo_mysql'
+          docker save clinic:tested -o "$RUNNER_TEMP/app.tar"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tested-image
+          path: ${{ runner.temp }}/app.tar
+          retention-days: 1
+          compression-level: 1
+  lint:
+    name: PHP • lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
+        with:
+          php-version: '8.4'
+          coverage: none
+      - run: git ls-files -z '*.php' | xargs -0 -n1 php -l
+  tests:
+    name: PHPUnit • Xdebug coverage
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
           php-version: '8.4'
           extensions: mbstring, pdo_mysql, curl
           coverage: xdebug
           tools: phpunit:11.5.58
-      - name: Lint and run tests
-        run: |
-          git ls-files -z '*.php' | xargs -0 -n1 php -l
+      - run: |
           mkdir -p coverage
           XDEBUG_MODE=coverage phpunit --coverage-clover coverage/clover.xml --log-junit coverage/junit.xml
-          test -s coverage/clover.xml
-          php -r '$xml = simplexml_load_file("coverage/clover.xml"); exit($xml && $xml->xpath("//file/line[@type=\"stmt\" and @count > 0]") ? 0 : 1);'
-      - uses: actions/upload-artifact@v4
+          python3 - <<'PY'
+          from xml.etree import ElementTree as ET
+          import os
+          m=ET.parse('coverage/clover.xml').find('project/metrics').attrib
+          n,total=int(m['coveredstatements']),int(m['statements'])
+          if not 0 < n <= total: raise SystemExit("Missing statement coverage")
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:
+              print(f"Whole PHP statement coverage: {n}/{total} ({n/total:.2%})",file=f)
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: phpunit-reports
           path: coverage/*.xml
-      - name: Select Community Build project
-        run: |
-          if [[ "$GITHUB_REF" == refs/heads/main ]]; then
-            echo "PROJECT=pediacare" >> "$GITHUB_ENV"
-          else
-            echo "PROJECT=pediacare-preview" >> "$GITHUB_ENV"
-          fi
-      - name: SonarQube not configured
-        if: ${{ vars.SONAR_HOST_URL == '' }}
-        run: |
-          echo "::notice::SonarQube skipped because no server URL is configured."
-          echo "PHPUnit and lint results remain available."
-
-      - name: Analyze and enforce Quality Gate
-        if: ${{ vars.SONAR_HOST_URL != '' }}
-        uses: SonarSource/sonarqube-scan-action@v6
-        env:
-          SONAR_HOST_URL: ${{ vars.SONAR_HOST_URL }}
-          SONAR_TOKEN: ${{ github.ref == 'refs/heads/main' && secrets.SONAR_TOKEN || secrets.SONAR_PREVIEW_TOKEN }}
-        with:
-          args: >
-            -Dsonar.projectKey=${{ env.PROJECT }}
-            -Dsonar.projectName=${{ env.PROJECT }}
-            -Dsonar.qualitygate.wait=true
-            -Dsonar.qualitygate.timeout=300
-  image:
-    name: Trivy image report
+          if-no-files-found: error
+  integration:
+    name: Integration • MySQL
     runs-on: ubuntu-latest
+    needs: build
+    timeout-minutes: 15
+    env:
+      COMPOSE_FILE: compose.yaml:compose.demo.yaml
+      COMPOSE_PROJECT_NAME: clinicci
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: tested-image
+          path: ${{ runner.temp }}
+      - name: Exercise isolated fixtures on the tested image
+        run: |
+          docker load -i "$RUNNER_TEMP/app.tar"
+          docker tag clinic:tested clinic-group3:demo
+          php tools/prepare-demo.php "$RUNNER_TEMP/clinic"
+          export COMPOSE_ENV_FILES="$RUNNER_TEMP/clinic/demo.env"
+          docker compose up -d --no-build --wait --wait-timeout 130 mysql app
+          curl --retry 6 --retry-connrefused -fsS http://127.0.0.1:8080/pediatric-clinic/ | grep -q 'Training'
+          docker compose exec -T app php -r 'require "includes/config.php"; exit(getDB()->query("SELECT COUNT(*) FROM children")->fetchColumn() == 2 ? 0 : 1);'
+          python3 tools/check-clinic.py "$RUNNER_TEMP/clinic/demo-access.json"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: integration-results
+          path: coverage/integration.json
+          if-no-files-found: error
+  security:
+    name: Supply chain • Trivy and SBOM
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: docker build -t pediacare:phase2 .
-      - name: Report high and critical image findings
-        run: |
-          docker save pediacare:phase2 -o "$RUNNER_TEMP/app.tar"
-          docker run --rm -v "$RUNNER_TEMP/app.tar:/app.tar:ro" aquasec/trivy:latest \
-            image --input /app.tar --scanners vuln --severity HIGH,CRITICAL --format table > trivy.txt
-      - uses: actions/upload-artifact@v4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: image-report
-          path: trivy.txt
+          name: tested-image
+          path: ${{ runner.temp }}
+      - run: |
+          mkdir -p reports
+          docker load -i "$RUNNER_TEMP/app.tar"
+          docker pull mysql:8.4
+          docker image inspect --format '{{.Id}} {{json .RepoDigests}} {{.Size}}' clinic:tested mysql:8.4 > reports/images.txt
+      - uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          image: clinic:tested
+          format: cyclonedx-json
+          output-file: reports/app.cdx.json
+          upload-artifact: false
+          upload-release-assets: false
+      - uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        if: always()
+        with:
+          image: mysql:8.4
+          format: cyclonedx-json
+          output-file: reports/mysql.cdx.json
+          upload-artifact: false
+          upload-release-assets: false
+      - name: Trivy application
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        if: always()
+        with:
+          image-ref: clinic:tested
+          scanners: vuln
+          format: json
+          output: reports/app.trivy.json
+          severity: HIGH,CRITICAL
+          exit-code: '1'
+      - name: Trivy database
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        if: always()
+        with:
+          image-ref: mysql:8.4
+          scanners: vuln
+          format: json
+          output: reports/mysql.trivy.json
+          severity: HIGH,CRITICAL
+          exit-code: '1'
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: supply-chain
+          path: reports/
           if-no-files-found: error
+  sonar:
+    name: SonarQube Cloud • gate
+    needs: tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: phpunit-reports
+          path: coverage
+      - name: Require project configuration
+        env:
+          KEY: ${{ vars.SONAR_PROJECT_KEY }}
+          ORG: ${{ vars.SONAR_ORGANIZATION }}
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: |
+          test -s coverage/clover.xml
+          if [[ -z "$KEY" || -z "$ORG" || -z "$SONAR_TOKEN" ]]; then
+            echo "::error::Configure the group Cloud project, organization and analysis secret."
+            exit 1
+          fi
+      - uses: SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079 # v9.0.0
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        with:
+          args: >
+            -Dsonar.projectKey=${{ vars.SONAR_PROJECT_KEY }}
+            -Dsonar.organization=${{ vars.SONAR_ORGANIZATION }}
+            -Dsonar.host.url=https://sonarcloud.io
+            -Dsonar.qualitygate.wait=true
+            -Dsonar.qualitygate.timeout=300
