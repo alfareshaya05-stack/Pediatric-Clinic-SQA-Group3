@@ -1,5 +1,5 @@
 name: Defect
-description: Report a reproducible PediaCare problem using synthetic data only
+description: Report a reproducible clinic problem using synthetic data only
 title: "[Defect] "
 labels: [bug]
 body:
@@ -20,17 +20,24 @@ body:
     id: severity
     attributes:
       label: Severity
-      options: [S1 critical, S2 major, S3 minor, S4 cosmetic]
+      options: [S1-critical, S2-major, S3-minor, S4-cosmetic]
     validations:
       required: true
   - type: dropdown
     id: priority
     attributes:
       label: Priority
-      options: [P0 immediate, P1 next, P2 planned, P3 backlog]
+      options: [P0-immediate, P1-next, P2-planned, P3-backlog]
     validations:
       required: true
   - type: textarea
     id: evidence
     attributes:
       label: Redacted evidence, relevant objective and regression test
+
+  - type: textarea
+    id: verification
+    attributes:
+      label: Requirement, regression test and independent verification plan
+    validations:
+      required: true
