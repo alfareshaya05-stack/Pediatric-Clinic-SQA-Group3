@@ -48,7 +48,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         setFlash('error', implode(' ', $errors));
     } else {
         $ins = $db->prepare("INSERT INTO appointments (parent_id,child_id,doctor_id,department_id,appointment_date,appointment_time,reason_for_visit,is_urgent,urgent_reason,status) VALUES (?,?,?,?,?,?,?,?,?,'pending')");
-        $ins->execute([$parentId,$childId,$doctorId,$deptId,$apptDate,$apptTime,$reason,$isUrgent,$urgReason]);
+        try {
+            $ins->execute([$parentId,$childId,$doctorId,$deptId,$apptDate,$apptTime,$reason,$isUrgent,$urgReason]);
+        } catch (PDOException $error) {
+            if ($db->inTransaction()) $db->rollBack();
+            if (($error->errorInfo[1] ?? null) !== 1062) throw $error;
+            setFlash('error', 'This time slot has just been taken. Please choose another.');
+            header('Location: book-appointment.php');
+            exit;
+        }
         $apptId = $db->lastInsertId();
 
         // Notifications
