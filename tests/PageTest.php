@@ -79,18 +79,21 @@ final class PageTest extends TestCase
         $_SERVER['HTTP_HOST'] = 'localhost';
         // Each case runs in its own PHP process. Roll back populated views on exit.
         $connection = getDB();
-        if ($populated) {
+        $fixtureId = null;
+        if ($path === 'book-appointment' && $populated && $post !== null) {
+            // The booking handler owns its transaction. Seed just one committed
+            // row on the isolated test database and remove only that row below.
+            $connection->prepare("INSERT INTO appointments
+                (parent_id,child_id,doctor_id,department_id,appointment_date,appointment_time)
+                VALUES (1,1,1,1,?,'10:30')")->execute([$post['appointment_date']]);
+            $fixtureId = (int)$connection->lastInsertId();
+        } elseif ($populated) {
             $connection->beginTransaction();
             $connection->exec("INSERT INTO appointments
                 (parent_id,child_id,doctor_id,department_id,appointment_date,appointment_time,status,is_urgent)
                 VALUES (1,1,1,1,CURDATE(),'10:30','pending',1),
                        (1,1,1,1,CURDATE() - INTERVAL 1 DAY,'11:00','completed',0),
                        (1,1,1,1,CURDATE() + INTERVAL 1 DAY,'11:30','confirmed',0)");
-            if ($path === 'book-appointment' && $post !== null) {
-                $connection->prepare("INSERT INTO appointments
-                    (parent_id,child_id,doctor_id,department_id,appointment_date,appointment_time)
-                    VALUES (1,1,1,1,?,'10:30')")->execute([$post['appointment_date']]);
-            }
             createNotification(1, $role, 'Training notice', 'Synthetic verification', 'general');
         }
         $previous = getcwd();
@@ -103,6 +106,10 @@ final class PageTest extends TestCase
             ob_end_clean();
             chdir($previous);
             if ($connection->inTransaction()) $connection->rollBack();
+            if ($fixtureId !== null) {
+                $connection->prepare('DELETE FROM appointments WHERE id=? AND appointment_date=?')
+                    ->execute([$fixtureId, $post['appointment_date']]);
+            }
             session_destroy();
         }
         self::assertTrue(str_contains($html, $expected), 'Missing page-specific content');
