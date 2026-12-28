@@ -109,9 +109,11 @@ function buildAppointmentSlots(array $schedule, array $bookedTimes): array {
     $current = strtotime($schedule['start_time']);
     $end     = strtotime($schedule['end_time']);
     $dur     = $schedule['slot_duration'] * 60;
+    if ($dur <= 0) return [];
+    $full = count($bookedTimes) >= (int)($schedule['max_appointments'] ?? PHP_INT_MAX);
     while ($current + $dur <= $end) {
         $timeStr = date('H:i:s', $current);
-        $slots[] = ['time' => $timeStr, 'available' => !in_array($timeStr, $bookedTimes)];
+        $slots[] = ['time' => $timeStr, 'available' => !$full && !in_array($timeStr, $bookedTimes, true)];
         $current += $dur;
     }
     return $slots;
