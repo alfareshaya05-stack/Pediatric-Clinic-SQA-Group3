@@ -136,7 +136,8 @@ CREATE TABLE appointments (
     FOREIGN KEY (child_id) REFERENCES children(id) ON DELETE CASCADE,
     FOREIGN KEY (doctor_id) REFERENCES doctors(id) ON DELETE CASCADE,
     FOREIGN KEY (department_id) REFERENCES departments(id) ON DELETE RESTRICT,
-    UNIQUE KEY prevent_double_booking (doctor_id, appointment_date, appointment_time)
+    active_time TIME GENERATED ALWAYS AS (IF(status='cancelled',NULL,appointment_time)) STORED,
+    UNIQUE KEY prevent_double_booking (doctor_id, appointment_date, active_time)
 );
 
 -- ============================================================
