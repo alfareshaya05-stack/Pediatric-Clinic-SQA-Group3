@@ -125,6 +125,13 @@ jobs:
           docker compose exec -T app php -r 'exit(PHP_MAJOR_VERSION === 8 && PHP_MINOR_VERSION === 4 ? 0 : 1);'
           python3 tools/check-clinic.py "$RUNNER_TEMP/clinic/demo-access.json"
           python3 tools/browser-smoke.py "$RUNNER_TEMP/clinic/demo-access.json"
+      - name: Verify synthetic journeys at mobile and desktop widths
+        run: |
+          python3 -m venv "$RUNNER_TEMP/browser-qa"
+          source "$RUNNER_TEMP/browser-qa/bin/activate"
+          python -m pip install playwright==1.56.0
+          python -m playwright install chromium firefox
+          python tools/compatibility.py
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -132,6 +139,7 @@ jobs:
           path: |
             coverage/integration.json
             coverage/screens/*.png
+            coverage/compatibility.json
           if-no-files-found: error
   security:
     name: Supply chain • Trivy and SBOM
