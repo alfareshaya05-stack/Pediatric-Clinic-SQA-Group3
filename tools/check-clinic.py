@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import sys
+import tempfile
 import urllib.parse
 import urllib.request
 import unittest
@@ -54,6 +55,20 @@ def slots(browser, day):
     return json.loads(request(browser, f'api/get-slots.php?doctor_id=1&date={day}'))['slots']
 
 
+def access_file(argument):
+    """Return the synthetic access file, or refuse it.
+
+    It must be demo-access.json below CLINIC_DEMO_ROOT, or by default below the
+    runner's temporary directory. Links and '..' are resolved before the check.
+    """
+    root = os.path.realpath(os.environ.get('CLINIC_DEMO_ROOT') or os.environ.get('RUNNER_TEMP')
+                            or tempfile.gettempdir())
+    path = os.path.realpath(argument)
+    if not path.startswith(root + os.sep) or os.path.basename(path) != 'demo-access.json':
+        raise ValueError('Expected demo-access.json below ' + root)
+    return path
+
+
 class ClinicTest(unittest.TestCase):
     def test_seeded_households(self):
         for index in [1, 2]:
@@ -64,7 +79,8 @@ class ClinicTest(unittest.TestCase):
 
 
 if __name__ == '__main__':
-    accounts = json.loads(Path(sys.argv[1]).read_text())
+    with open(access_file(sys.argv[1]), encoding='utf-8') as source:
+        accounts = json.load(source)
     suite = unittest.defaultTestLoader.loadTestsFromTestCase(ClinicTest)
     sys.modules['clinic_checks'] = sys.modules[__name__]
     for path in sorted(Path('tests/integration').glob('test_*.py')):
