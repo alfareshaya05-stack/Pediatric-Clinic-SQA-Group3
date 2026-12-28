@@ -25,7 +25,8 @@ jobs:
       - run: |
           docker build -t clinic:tested .
           docker run --rm clinic:tested sh -ec 'test "$(id -u)" != 0 && test -w assets/uploads && apache2ctl -t && php --ri pdo_mysql'
-          docker save clinic:tested -o "$RUNNER_TEMP/app.tar"
+          docker build --pull -f docker/mysql.Dockerfile -t clinic-mysql:tested .
+          docker save clinic:tested clinic-mysql:tested -o "$RUNNER_TEMP/app.tar"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: tested-image
@@ -99,8 +100,8 @@ jobs:
           php tools/prepare-demo.php "$RUNNER_TEMP/clinic"
           export COMPOSE_ENV_FILES="$RUNNER_TEMP/clinic/demo.env"
           # The initializer is private by default. Only the database UID needs to read this bind mount.
-          docker pull mysql:8.4
-          db_uid=$(docker run --rm --entrypoint id mysql:8.4 -u mysql)
+          docker image inspect clinic-mysql:tested --format "{{.Id}}"
+          db_uid=$(docker run --rm --entrypoint id clinic-mysql:tested -u mysql)
           sudo chown "$db_uid" "$RUNNER_TEMP/clinic/20-demo.sql"
           sudo chmod 0400 "$RUNNER_TEMP/clinic/20-demo.sql"
           docker compose up -d --no-build --wait --wait-timeout 130 mysql app
@@ -140,8 +141,8 @@ jobs:
       - run: |
           mkdir -p reports
           docker load -i "$RUNNER_TEMP/app.tar"
-          docker pull mysql:8.4
-          docker image inspect --format '{{.Id}} {{json .RepoDigests}} {{.Size}}' clinic:tested mysql:8.4 > reports/images.txt
+          docker image inspect clinic-mysql:tested --format "{{.Id}}"
+          docker image inspect --format '{{.Id}} {{json .RepoDigests}} {{.Size}}' clinic:tested clinic-mysql:tested > reports/images.txt
       - uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with:
           image: clinic:tested
@@ -152,7 +153,7 @@ jobs:
       - uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         if: always()
         with:
-          image: mysql:8.4
+          image: clinic-mysql:tested
           format: cyclonedx-json
           output-file: reports/mysql.cdx.json
           upload-artifact: false
@@ -171,7 +172,7 @@ jobs:
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         if: always()
         with:
-          image-ref: mysql:8.4
+          image-ref: clinic-mysql:tested
           scanners: vuln
           format: json
           output: reports/mysql.trivy.json
