@@ -9,8 +9,8 @@ $db = getDB();
 $doctor = $db->prepare("SELECT d.*,dept.name as dept_name FROM doctors d JOIN departments dept ON d.department_id=dept.id WHERE d.id=?");
 $doctor->execute([$docId]); $doctor=$doctor->fetch();
 
-// Build week view: current week Mon–Sun
-$weekStart = date('Y-m-d', strtotime('monday this week'));
+require_once __DIR__ . '/../includes/week.php';
+$weekStart = scheduleMonday($_GET['week'] ?? null, new DateTimeImmutable('today'));
 $weekDays  = [];
 for($i=0;$i<7;$i++){
     $d = date('Y-m-d', strtotime($weekStart."+$i days"));
