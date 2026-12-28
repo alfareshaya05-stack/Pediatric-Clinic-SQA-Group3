@@ -24,7 +24,7 @@ jobs:
           persist-credentials: false
       - run: |
           docker build --pull -t clinic:tested .
-          docker run --rm clinic:tested sh -ec 'test "$(id -u)" != 0 && test -w assets/uploads && apache2ctl -t && php --ri pdo_mysql'
+          docker run --rm clinic:tested sh -ec 'test "$(id -u)" != 0 && test -w assets/uploads && /usr/sbin/httpd -t -f /etc/apache2/clinic.conf && php --ri pdo_mysql'
           docker build --pull -f docker/mysql.Dockerfile -t clinic-mysql:tested .
           docker save clinic:tested clinic-mysql:tested -o "$RUNNER_TEMP/app.tar"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -101,6 +101,11 @@ jobs:
           curl --retry 6 --retry-connrefused -fsS http://127.0.0.1:8080/pediatric-clinic/ | grep -q 'Training'
           docker compose exec -T mysql sh -ec 'test "$(id -u)" != 0 && ! command -v mysqlsh && ! command -v gosu && mysqldump --version'
           docker compose exec -T app php -r 'require "includes/config.php"; exit(getDB()->query("SELECT COUNT(*) FROM children")->fetchColumn() == 2 ? 0 : 1);'
+          url=http://127.0.0.1:8080/pediatric-clinic
+          curl -fsSI "$url/" | grep -iq '^X-Content-Type-Options: nosniff'
+          test "$(curl -s -o /dev/null -w '%{http_code}' "$url/includes/config.php")" = 403
+          curl -fsS "$url/assets/css/style.css" -o /dev/null
+          docker compose exec -T app php -r 'exit(PHP_MAJOR_VERSION === 8 && PHP_MINOR_VERSION === 4 ? 0 : 1);'
           python3 tools/check-clinic.py "$RUNNER_TEMP/clinic/demo-access.json"
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
