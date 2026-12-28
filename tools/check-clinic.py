@@ -1,5 +1,7 @@
 """Black-box assertions on an isolated synthetic Compose deployment."""
 import http.cookiejar
+import datetime
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -30,6 +32,28 @@ def login(role, account):
     return browser
 
 
+def monday(offset):
+    today = datetime.date.today()
+    shift = int(os.environ.get('CLINIC_TEST_WEEKS', 0))
+    return today + datetime.timedelta(days=7 * (offset + shift) - today.weekday())
+
+
+def guardian(index):
+    return login('parent', f'guardian{index}@example.invalid')
+
+
+def book(browser, index, day, hour):
+    return request(browser, 'parent/book-appointment.php', {
+        'child_id': index, 'dept_id': 1, 'doctor_id': 1,
+        'appointment_date': str(day), 'appointment_time': hour,
+        'reason_for_visit': 'Synthetic regression'
+    })
+
+
+def slots(browser, day):
+    return json.loads(request(browser, f'api/get-slots.php?doctor_id=1&date={day}'))['slots']
+
+
 class ClinicTest(unittest.TestCase):
     def test_seeded_households(self):
         for index in [1, 2]:
@@ -42,6 +66,12 @@ class ClinicTest(unittest.TestCase):
 if __name__ == '__main__':
     accounts = json.loads(Path(sys.argv[1]).read_text())
     suite = unittest.defaultTestLoader.loadTestsFromTestCase(ClinicTest)
+    sys.modules['clinic_checks'] = sys.modules[__name__]
+    for path in sorted(Path('tests/integration').glob('test_*.py')):
+        spec = importlib.util.spec_from_file_location(path.stem, path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        suite.addTests(unittest.defaultTestLoader.loadTestsFromModule(module))
     result = unittest.TextTestRunner(verbosity=2).run(suite)
     Path('coverage').mkdir(exist_ok=True)
     Path('coverage/integration.json').write_text(json.dumps({

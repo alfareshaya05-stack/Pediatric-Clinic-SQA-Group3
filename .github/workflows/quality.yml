@@ -91,6 +91,11 @@ jobs:
           docker tag clinic:tested clinic-group3:demo
           php tools/prepare-demo.php "$RUNNER_TEMP/clinic"
           export COMPOSE_ENV_FILES="$RUNNER_TEMP/clinic/demo.env"
+          # The initializer is private by default. Only the database UID needs to read this bind mount.
+          docker pull mysql:8.4
+          db_uid=$(docker run --rm --entrypoint id mysql:8.4 -u mysql)
+          sudo chown "$db_uid" "$RUNNER_TEMP/clinic/20-demo.sql"
+          sudo chmod 0400 "$RUNNER_TEMP/clinic/20-demo.sql"
           docker compose up -d --no-build --wait --wait-timeout 130 mysql app
           curl --retry 6 --retry-connrefused -fsS http://127.0.0.1:8080/pediatric-clinic/ | grep -q 'Training'
           docker compose exec -T app php -r 'require "includes/config.php"; exit(getDB()->query("SELECT COUNT(*) FROM children")->fetchColumn() == 2 ? 0 : 1);'
