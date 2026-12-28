@@ -26,7 +26,8 @@ $q=$db->prepare($sql); $q->execute($params); $appts=$q->fetchAll();
   <?php foreach(['all'=>'All','pending'=>'⏳ Pending','confirmed'=>'✅ Confirmed','completed'=>'🏁 Completed'] as $k=>$l): ?>
     <a href="?status=<?=$k?><?=$dateFilter?'&date='.e($dateFilter):''?>" class="btn <?=$filter===$k?'btn-primary':'btn-ghost'?> btn-sm"><?=$l?></a>
   <?php endforeach; ?>
-  <input type="date" onchange="window.location='?status=<?=e(rawurlencode($filter))?>&date='+this.value" value="<?=e($dateFilter)?>" class="form-control" style="width:180px;padding:8px 12px;font-size:13px;height:auto;">
+  <label for="appointment-date" class="form-label" style="margin:0;">Date</label>
+  <input type="date" id="appointment-date" onchange="window.location='?status=<?=e(rawurlencode($filter))?>&date='+this.value" value="<?=e($dateFilter)?>" class="form-control" style="width:180px;padding:8px 12px;font-size:13px;height:auto;">
   <?php if($dateFilter): ?><a href="?status=<?=e(rawurlencode($filter))?>" class="btn btn-ghost btn-sm">✕ Clear Date</a><?php endif; ?>
 </div>
 
