@@ -136,12 +136,24 @@ CREATE TABLE appointments (
     FOREIGN KEY (child_id) REFERENCES children(id) ON DELETE CASCADE,
     FOREIGN KEY (doctor_id) REFERENCES doctors(id) ON DELETE CASCADE,
     FOREIGN KEY (department_id) REFERENCES departments(id) ON DELETE RESTRICT,
-    UNIQUE KEY prevent_double_booking (doctor_id, appointment_date, appointment_time)
+    active_time TIME GENERATED ALWAYS AS (IF(status='cancelled',NULL,appointment_time)) STORED,
+    UNIQUE KEY prevent_double_booking (doctor_id, appointment_date, active_time)
 );
 
 -- ============================================================
 -- NOTIFICATIONS
 -- ============================================================
+CREATE TABLE chatbot_messages (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    session_id CHAR(64) CHARACTER SET ascii NOT NULL,
+    role ENUM('user','assistant') NOT NULL,
+    message TEXT NOT NULL,
+    tokens_used INT UNSIGNED NOT NULL DEFAULT 0,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    INDEX conversation (session_id, id),
+    INDEX expiry (created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 CREATE TABLE notifications (
     id INT AUTO_INCREMENT PRIMARY KEY,
     user_id INT NOT NULL,

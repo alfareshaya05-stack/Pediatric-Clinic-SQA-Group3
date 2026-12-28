@@ -24,12 +24,37 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     $errors = appointmentInputErrors($childId, $deptId, $doctorId, $apptDate, $apptTime, $isUrgent, $urgReason);
 
+    if (!$errors) {
+        require_once __DIR__ . '/../includes/booking-window.php';
+        $hours = $db->prepare('SELECT start_time, end_time, slot_duration FROM doctor_schedules
+            WHERE doctor_id=? AND day_of_week=? AND is_active=1');
+        $hours->execute([$doctorId, date('l', strtotime($apptDate))]);
+        if (!withinBookingWindow($hours->fetch(), $apptDate, $apptTime, new DateTimeImmutable())) {
+            $errors[] = 'This time is outside the schedule. Please select an available slot.';
+        }
+    }
+
     // Verify child belongs to parent
     if ($childId) {
         $chkC = $db->prepare("SELECT id,full_name FROM children WHERE id=? AND parent_id=?");
         $chkC->execute([$childId, $parentId]);
         $childRow = $chkC->fetch();
         if (!$childRow) $errors[] = 'Invalid child selected.';
+    }
+
+    // Serialize capacity decisions, including when the day is still empty.
+    if (!$errors) {
+        $db->beginTransaction();
+        $limit = $db->prepare('SELECT max_appointments FROM doctor_schedules
+            WHERE doctor_id=? AND day_of_week=? AND is_active=1 FOR UPDATE');
+        $limit->execute([$doctorId, date('l', strtotime($apptDate))]);
+        $capacity = (int)$limit->fetchColumn();
+        $taken = $db->prepare("SELECT COUNT(*) FROM appointments
+            WHERE doctor_id=? AND appointment_date=? AND status <> 'cancelled'");
+        $taken->execute([$doctorId, $apptDate]);
+        if ((int)$taken->fetchColumn() >= $capacity) {
+            $errors[] = 'Daily capacity reached. Please select another day.';
+        }
     }
 
     // Double-booking check
@@ -45,11 +70,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     if (!empty($errors)) {
+        if ($db->inTransaction()) $db->rollBack();
         setFlash('error', implode(' ', $errors));
     } else {
         $ins = $db->prepare("INSERT INTO appointments (parent_id,child_id,doctor_id,department_id,appointment_date,appointment_time,reason_for_visit,is_urgent,urgent_reason,status) VALUES (?,?,?,?,?,?,?,?,?,'pending')");
-        $ins->execute([$parentId,$childId,$doctorId,$deptId,$apptDate,$apptTime,$reason,$isUrgent,$urgReason]);
+        try {
+            $ins->execute([$parentId,$childId,$doctorId,$deptId,$apptDate,$apptTime,$reason,$isUrgent,$urgReason]);
+        } catch (PDOException $error) {
+            if ($db->inTransaction()) $db->rollBack();
+            if (($error->errorInfo[1] ?? null) !== 1062) throw $error;
+            setFlash('error', 'This time slot has just been taken. Please choose another.');
+            header('Location: book-appointment.php');
+            exit;
+        }
         $apptId = $db->lastInsertId();
+        $db->commit();
 
         // Notifications
         $docRow = $db->prepare("SELECT full_name FROM doctors WHERE id=?"); $docRow->execute([$doctorId]); $docRow=$docRow->fetch();

@@ -109,9 +109,11 @@ function buildAppointmentSlots(array $schedule, array $bookedTimes): array {
     $current = strtotime($schedule['start_time']);
     $end     = strtotime($schedule['end_time']);
     $dur     = $schedule['slot_duration'] * 60;
+    if ($dur <= 0) return [];
+    $full = count($bookedTimes) >= (int)($schedule['max_appointments'] ?? PHP_INT_MAX);
     while ($current + $dur <= $end) {
         $timeStr = date('H:i:s', $current);
-        $slots[] = ['time' => $timeStr, 'available' => !in_array($timeStr, $bookedTimes)];
+        $slots[] = ['time' => $timeStr, 'available' => !$full && !in_array($timeStr, $bookedTimes, true)];
         $current += $dur;
     }
     return $slots;
@@ -145,11 +147,26 @@ function showFlash(): string {
 }
 
 // ── AI Chatbot Persist Helpers ───────────────────────────────
+function conversationKey(string $conversation): string
+{
+    $scope = [
+        session_id(),
+        $_SESSION['parent_id'] ?? null,
+        $_SESSION['doctor_id'] ?? null,
+        $_SESSION['admin_id'] ?? null,
+        $conversation,
+    ];
+    return hash('sha256', json_encode($scope, JSON_THROW_ON_ERROR));
+}
+
 function saveChatMessage(string $sessionId, ?int $userId, string $userType, string $role, string $message, int $tokens = 0): void {
     try {
         $db = getDB();
-        $stmt = $db->prepare("INSERT INTO chatbot_messages (session_id, user_id, user_type, role, message, tokens_used) VALUES (?, ?, ?, ?, ?, ?)");
-        $stmt->execute([$sessionId, $userId, $userType, $role, $message, $tokens]);
+        // Avoid storing account identifiers. Expired messages are hidden even before cleanup.
+        $db->exec('DELETE FROM chatbot_messages WHERE created_at < NOW() - INTERVAL 1 DAY LIMIT 500');
+        $stmt = $db->prepare('INSERT INTO chatbot_messages
+            (session_id, role, message, tokens_used) VALUES (?, ?, ?, ?)');
+        $stmt->execute([conversationKey($sessionId), $role, $message, $tokens]);
     } catch (Exception $e) {
         // تفادي توقف الـ API في حال وجود مشكلة طارئة بقاعدة البيانات
     }
@@ -158,11 +175,11 @@ function saveChatMessage(string $sessionId, ?int $userId, string $userType, stri
 function getChatHistory(string $sessionId, int $limit = 16): array {
     try {
         $db = getDB();
-        $stmt = $db->prepare("SELECT role, message FROM chatbot_messages WHERE session_id = ? ORDER BY id ASC LIMIT ?");
-        $stmt->bindValue(1, $sessionId, PDO::PARAM_STR);
-        $stmt->bindValue(2, $limit, PDO::PARAM_INT);
+        $stmt = $db->prepare("SELECT role, message FROM chatbot_messages WHERE session_id = ? AND created_at >= NOW() - INTERVAL 1 DAY ORDER BY id DESC LIMIT ?");
+        $stmt->bindValue(1, conversationKey($sessionId), PDO::PARAM_STR);
+        $stmt->bindValue(2, max(0, min(50, $limit)), PDO::PARAM_INT);
         $stmt->execute();
-        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+        return array_reverse($stmt->fetchAll(PDO::FETCH_ASSOC));
     } catch (Exception $e) {
         return [];
     }

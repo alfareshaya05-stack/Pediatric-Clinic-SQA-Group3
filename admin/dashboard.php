@@ -26,7 +26,7 @@ $recentAppts = $recentQ->fetchAll();
 $deptStats = $db->query("SELECT dept.name, COUNT(a.id) as cnt FROM appointments a JOIN departments dept ON a.department_id=dept.id GROUP BY dept.id ORDER BY cnt DESC")->fetchAll();
 
 // Monthly stats (last 6 months)
-$monthStats = $db->query("SELECT DATE_FORMAT(appointment_date,'%b %Y') as month, COUNT(*) as cnt FROM appointments WHERE appointment_date >= DATE_SUB(CURDATE(), INTERVAL 6 MONTH) GROUP BY DATE_FORMAT(appointment_date,'%Y-%m') ORDER BY appointment_date")->fetchAll();
+$monthStats = $db->query("SELECT DATE_FORMAT(MIN(appointment_date),'%b %Y') as month, COUNT(*) as cnt FROM appointments WHERE appointment_date >= DATE_SUB(CURDATE(), INTERVAL 6 MONTH) GROUP BY DATE_FORMAT(appointment_date,'%Y-%m') ORDER BY MIN(appointment_date)")->fetchAll();
 ?>
 <?php renderDashboardHeader($admin,'admin','dashboard','Admin Dashboard','System overview & management'); ?>
 <?= showFlash() ?>

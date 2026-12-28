@@ -31,7 +31,7 @@ if (!$input) { http_response_code(400); echo json_encode(['error'=>'Invalid JSON
 $userMessage = trim((string)($input['message'] ?? ''));
 $clientHistory = $input['history'] ?? [];   // [{role,content}] from browser
 $userCtxIn   = $input['context'] ?? [];
-$sessionId   = $input['session_id'] ?? session_id() ?: generateToken(16);
+$sessionId   = $_SESSION['chat_id'] ??= generateToken(16);
 
 if (!$userMessage) { echo json_encode(['error'=>'Empty message']); exit; }
 
