@@ -1,9 +1,14 @@
 ---
 name: Change request
-about: Propose a scoped improvement or quality task
+about: Record a decision and its acceptance criteria before implementation
+title: "[CR] "
+labels: change-request
 ---
-## Objective and reason
+## Objective, affected items and impact
 
-## Affected components and risks
+## Acceptance tests and evidence
 
-## Acceptance criteria and evidence
+## Owner, priority and rollback
+
+## Branch, review and release
+Link the PR and leave open through independent verification. Use synthetic data only.

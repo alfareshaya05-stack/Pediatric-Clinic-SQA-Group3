@@ -1,12 +1,12 @@
-## Change and reason
-Closes #
-Risk and affected roles:
+## Request and risk
+Refs #
+Affected components and rollback plan
 
-## Verification
-- [ ] Conventional title and commits
-- [ ] Tests, coverage artifact and gate link attached
-- [ ] Image report and dependency review checked
-- [ ] Traceability, AI log and changelog updated where relevant
-- [ ] No credentials, patient data or database exports
+## Evidence
+- [ ] Linked failing and passing regression results
+- [ ] Reviewed coverage, gate, scan results and SBOMs
+- [ ] No credentials, private documents or personal data
+- [ ] AI assistance and validation described below
+- [ ] Independent review and retest recorded before issue closure
 
-Rollback and remaining risks:
+## AI assistance and remaining limits

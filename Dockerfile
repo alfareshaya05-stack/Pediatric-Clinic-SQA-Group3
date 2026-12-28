@@ -1,15 +1,19 @@
-FROM php:8.4-apache AS extensions
-RUN docker-php-ext-install pdo_mysql
-
-FROM php:8.4-apache
-COPY --from=extensions /usr/local/lib/php/extensions/ /usr/local/lib/php/extensions/
-RUN docker-php-ext-enable pdo_mysql \
- && php -r 'exit(extension_loaded("mbstring") && extension_loaded("curl") ? 0 : 1);' \
- && a2enmod rewrite headers \
- && sed -i 's/^Listen 80$/Listen 8080/' /etc/apache2/ports.conf \
- && sed -i 's/*:80>/*:8080>/' /etc/apache2/sites-available/000-default.conf \
- && install -d -o www-data -g www-data /var/run/apache2 /var/lock/apache2 /var/www/html/pediatric-clinic/assets/uploads
-COPY docker/clinic.conf /etc/apache2/conf-enabled/clinic.conf
+# Keep the PHP 8.4 + Apache contract. Install signed runtime packages only.
+FROM alpine:3.25
+RUN apk --no-cache upgrade \
+ && apk add --no-cache apache2 ca-certificates tzdata \
+      php84 php84-apache2 php84-curl php84-fileinfo php84-mbstring \
+      php84-openssl php84-pdo_mysql php84-session php84-ctype php84-iconv \
+ && (command -v php || ln -s /usr/bin/php84 /usr/local/bin/php) \
+ && adduser -D -H -u 33 -G apache clinic \
+ && mkdir -p /run/clinic /var/www/html/pediatric-clinic/assets/uploads \
+ && chown clinic:apache /run/clinic /var/www/html/pediatric-clinic/assets/uploads \
+ && printf '%s\n' 'expose_php=Off' 'display_errors=Off' 'log_errors=On' \
+      'session.cookie_httponly=1' 'session.cookie_samesite=Lax' \
+      'session.use_strict_mode=1' 'session.save_path=/run/clinic' \
+      'upload_max_filesize=10M' 'post_max_size=12M' \
+      > /etc/php84/conf.d/99-clinic.ini
+COPY docker/clinic.conf /etc/apache2/clinic.conf
 WORKDIR /var/www/html/pediatric-clinic
 COPY .htaccess index.php 404.php ./
 COPY admin/ admin/
@@ -19,5 +23,8 @@ COPY auth/ auth/
 COPY doctor/ doctor/
 COPY includes/ includes/
 COPY parent/ parent/
-USER www-data
+USER clinic
+RUN /usr/sbin/httpd -t -f /etc/apache2/clinic.conf \
+ && php -r 'foreach (["pdo_mysql","mbstring","curl","openssl","session","fileinfo"] as $ext) if (!extension_loaded($ext)) exit(1);'
 EXPOSE 8080
+CMD ["/usr/sbin/httpd", "-f", "/etc/apache2/clinic.conf", "-D", "FOREGROUND"]

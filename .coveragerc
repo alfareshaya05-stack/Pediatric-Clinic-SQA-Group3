@@ -1,0 +1,4 @@
+[run]
+parallel = True
+relative_files = True
+include = tools/*
