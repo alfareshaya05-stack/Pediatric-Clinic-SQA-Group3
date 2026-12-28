@@ -32,6 +32,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!$childRow) $errors[] = 'Invalid child selected.';
     }
 
+    // Serialize capacity decisions, including when the day is still empty.
+    if (!$errors) {
+        $db->beginTransaction();
+        $limit = $db->prepare('SELECT max_appointments FROM doctor_schedules
+            WHERE doctor_id=? AND day_of_week=? AND is_active=1 FOR UPDATE');
+        $limit->execute([$doctorId, date('l', strtotime($apptDate))]);
+        $capacity = (int)$limit->fetchColumn();
+        $taken = $db->prepare("SELECT COUNT(*) FROM appointments
+            WHERE doctor_id=? AND appointment_date=? AND status <> 'cancelled'");
+        $taken->execute([$doctorId, $apptDate]);
+        if ((int)$taken->fetchColumn() >= $capacity) {
+            $errors[] = 'Daily capacity reached. Please select another day.';
+        }
+    }
+
     // Double-booking check
     if (!$errors && $doctorId && $apptDate && $apptTime) {
         $chkD = $db->prepare("SELECT id FROM appointments WHERE doctor_id=? AND appointment_date=? AND appointment_time=? AND status NOT IN ('cancelled')");
@@ -45,11 +60,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     if (!empty($errors)) {
+        if ($db->inTransaction()) $db->rollBack();
         setFlash('error', implode(' ', $errors));
     } else {
         $ins = $db->prepare("INSERT INTO appointments (parent_id,child_id,doctor_id,department_id,appointment_date,appointment_time,reason_for_visit,is_urgent,urgent_reason,status) VALUES (?,?,?,?,?,?,?,?,?,'pending')");
         $ins->execute([$parentId,$childId,$doctorId,$deptId,$apptDate,$apptTime,$reason,$isUrgent,$urgReason]);
         $apptId = $db->lastInsertId();
+        $db->commit();
 
         // Notifications
         $docRow = $db->prepare("SELECT full_name FROM doctors WHERE id=?"); $docRow->execute([$doctorId]); $docRow=$docRow->fetch();
