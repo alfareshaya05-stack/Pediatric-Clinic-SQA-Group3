@@ -2,9 +2,11 @@
 import base64
 import json
 from pathlib import Path
+import re
 import subprocess
 import sys
 import time
+from urllib.parse import quote
 import urllib.request as http
 
 server = 'http://127.0.0.1:9515'
@@ -20,9 +22,16 @@ def call(path, payload=None):
         return json.load(response)['value']
 
 
+def segment(value):
+    """Accept one WebDriver identifier. Reject separators and dot segments."""
+    if not isinstance(value, str) or not re.fullmatch(r'[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*', value):
+        raise ValueError('Unexpected WebDriver identifier')
+    return quote(value, safe='')
+
+
 def element(selector):
     row = call(session + '/element', {'using': 'css selector', 'value': selector})
-    return session + '/element/' + next(iter(row.values()))
+    return session + '/element/' + segment(next(iter(row.values())))
 
 
 def capture(name, expected):
@@ -44,10 +53,11 @@ try:
     chrome = {'browserName': 'chrome', 'goog:chromeOptions': {
         'args': ['--headless=new', '--window-size=1360,950', '--disable-background-networking',
                  '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1']}}
-    session = '/session/' + call('/session', {'capabilities': {'alwaysMatch': chrome}})['sessionId']
+    created = call('/session', {'capabilities': {'alwaysMatch': chrome}})
+    session = '/session/' + segment(created['sessionId'])
     call(session + '/url', {'url': site})
     capture('home', 'Training')
-    data = json.loads(Path(sys.argv[1]).read_text())
+    data = json.load(sys.stdin)
     account = 'clinician1@example.invalid'
     call(session + '/url', {'url': site + 'auth/doctor-login.php'})
     for field, value in [('email', account), ('password', data[account])]:
